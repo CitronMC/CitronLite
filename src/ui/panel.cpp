@@ -763,7 +763,7 @@ float App::DrawStatus(float x1, float cy) {
     Circle(pill.x + 14.f, cy, 3.5f, problem ? Hex(tok::kAmber) : AccentCol());
     TextMid(Face::Medium, 12.f, pill.x + 26.f, cy, Hex(tok::kLabel), text.c_str());
     if (h.hovered && (!st.detail.empty() || st.kind == BackendStatus::Kind::Unsupported)) {
-        ps.tip = st.detail.empty() ? std::string("Citron Lite runs on 1.26.52 and 1.26.60") : st.detail;
+        ps.tip = st.detail.empty() ? std::string("Citron Lite runs on 1.26.52, 1.26.60 and 1.26.70") : st.detail;
         ps.tipAnchor = pill;
     }
     return pill.x;

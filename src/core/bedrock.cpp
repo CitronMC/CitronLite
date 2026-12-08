@@ -13,7 +13,8 @@ namespace {
 constexpr uintptr_t kSparseBegin = 0x48, kSparseEnd = 0x50, kNodes = 0x68, kNodesEnd = 0x70;
 constexpr uintptr_t kNodeStride = 0x20;
 constexpr uintptr_t kStorageSparse = 0x08, kStorageSparseEnd = 0x10, kStoragePacked = 0x20, kStorageComponents = 0x50;
-constexpr uint32_t kEntityIndex = 0x3FFFFu;   // the low bits of an id; all set is a removed entry
+constexpr uint32_t kEntityIndex = 0x3FFFFu;   // the low bits of an id; all set is no entity
+constexpr uint32_t kTombstone = 0x3FFFu;      // the high bits of an id; all set is a removed entry
 constexpr size_t kComponentPage = 128;        // components to a page of the storage
 // WeakEntityRef { EntityRegistry*, control block, entity id }; entt lives at EntityRegistry + 0x30.
 constexpr uintptr_t kEnttInRegistry = 0x30;
@@ -90,7 +91,7 @@ uintptr_t Reader::FindClientInstance() {
         return 0;
     };
     uintptr_t core = 0;
-    if (Rd(gv + 0x8, core) && Plausible(core)) {
+    if (Rd(gv + lay_.globalCore, core) && Plausible(core)) {
         if (const uintptr_t ci = WalkFromCore(core)) return ci;
         if (const uintptr_t ci = viaChild(core)) return ci;
     }
@@ -204,7 +205,11 @@ bool Reader::LocalPlayer(Actor& out) {
     return true;
 }
 
-// The owner components lie in pages in the same order as the entity ids in `packed`.
+// The owner components lie in pages in the same order as the entity ids in `packed`. A removed
+// actor leaves its entry behind as a tombstone (the version bits all set, the index the next free
+// entry) and its slot still holding the pointer it had, to memory that may since hold anything, a
+// freed actor included. So an entry counts only while the actor it points at still names that
+// entity in this registry.
 bool Reader::Actors(const Actor& me, std::vector<ActorRef>& out) {
     out.clear();
     const uintptr_t storage = ResolveStorage(me.registry, game::kActorOwnerComponent);
@@ -223,9 +228,13 @@ bool Reader::Actors(const Actor& me, std::vector<ActorRef>& out) {
     for (size_t p = 0; p < pageCount; ++p) {
         const size_t first = p * kComponentPage, n = std::min(count - first, kComponentPage);
         if (!Plausible(pageList[p]) || !Bytes(pageList[p], page, n * sizeof(uintptr_t))) continue;
-        for (size_t i = 0; i < n; ++i)
-            if ((entities_[first + i] & kEntityIndex) != kEntityIndex && Plausible(page[i]))
-                out.push_back({page[i], entities_[first + i]});
+        for (size_t i = 0; i < n; ++i) {
+            const uint32_t entity = entities_[first + i];
+            if ((entity & kEntityIndex) == kEntityIndex || (entity >> 18) == kTombstone || !Plausible(page[i])) continue;
+            struct Head { uintptr_t registry; uint32_t entity; } head{};
+            if (!Rd(page[i] + lay_.actorRegistry, head) || head.registry != me.registry || head.entity != entity) continue;
+            out.push_back({page[i], entity});
+        }
     }
     return !out.empty();
 }
@@ -391,7 +400,7 @@ bool Reader::HotbarItem(uintptr_t player, int slot, Item& out) {
     if (!raw.valid || !raw.count || !Rd(stack + game::kStackItem, weak) || !Plausible(weak) || !Rd(weak, item) ||
         !Plausible(item))
         return true;
-    if (!ReadString(item + game::kItemName, out.name, 96)) out.name.clear();
+    if (!ReadString(item + lay_.itemName, out.name, 96)) out.name.clear();
     out.count = raw.count;
     out.aux = raw.aux;
     return true;

@@ -1,6 +1,7 @@
 #include "../../backend/backend_impl.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace citron {
 
@@ -65,27 +66,43 @@ void Backend::Impl::SnapTapTick(const Modules& m) {
 
 void Backend::Impl::CancelJumpReset() {
     if (jumpDown && !PhysicalBindingDown(binds.jump)) gamebind::Send(binds.jump, false);
-    jumpDown = jumpPending = false;
-    hurtPrimed = false;
+    jumpDown = jumpPending = jumpAwait = false;
     jumpContext = false;
     jumpHitN = 0;
     jumpOpponent = 0;
 }
 
-// A jump the moment the game's hurt counter rises from a player's hit.
+// The hit and its push for Jump Reset and Velocity (citron/knockback.h): the hurt counter says a hit came,
+// your velocity says when its push arrived. Servers send the two in either order.
+void Backend::Impl::KnockbackTick(const Modules& m) {
+    kbEvent = knockback::Event{};
+    const bool wanted = On(m, "jumpreset") || On(m, "velocity");
+    const uintptr_t at = SiteAt(game::Site::HurtTime);
+    if (wanted && !hurtHook.installed && at) engine::InstallCaptureRaxHook(proc, hurtHook, at, 5);
+    if (!wanted && hurtHook.installed) {
+        engine::RemoveHook(proc, hurtHook);
+        hurtHook = engine::CaveHook{};
+    }
+    uintptr_t hp = 0;
+    int hurt = 0;
+    if (!wanted || !local.valid || !hurtHook.installed || !engine::Read(proc, hurtHook.slot, hp) || !rd.Plausible(hp) ||
+        !engine::Read(proc, hp, hurt) || hurt < 0 || hurt > 200) {
+        kbWatch.Reset();
+        return;
+    }
+    const double t = std::chrono::duration<double>(clock_t_::now().time_since_epoch()).count();
+    const float fx = look.valid ? -std::sin(look.yaw) : 0.f, fz = look.valid ? -std::cos(look.yaw) : 0.f;
+    kbEvent = kbWatch.Step(t, hurt, local.motion.vel, fx, fz);
+}
+
+// A jump when a player's hit pushes you. It waits for the push: on a server that sends the push after the
+// hurt event, a jump on the hurt counter alone went before it, a plain sprint jump forward.
 void Backend::Impl::JumpResetTick(const Modules& m) {
     const auto now = clock_t_::now();
     const ModuleSnapshot* s = Mod(m, "jumpreset");
     const bool wanted = s && s->on && InGame() && local.valid;
-    const uintptr_t at = SiteAt(game::Site::HurtTime);
-    const bool hookWanted = wanted || On(m, "velocity");
-    if (hookWanted && !hurtHook.installed && at) engine::InstallCaptureRaxHook(proc, hurtHook, at, 5);
-    if (!hookWanted && hurtHook.installed) {
-        engine::RemoveHook(proc, hurtHook);
-        hurtHook = engine::CaveHook{};
-    }
     if (!wanted) {
-        if (jumpContext || jumpDown) CancelJumpReset();
+        if (jumpContext || jumpDown || jumpAwait) CancelJumpReset();
         return;
     }
     if (!jumpContext) {
@@ -93,11 +110,44 @@ void Backend::Impl::JumpResetTick(const Modules& m) {
         // a jump of ours that outlived the last context (death, a menu) goes up first
         if (jumpSent && !PhysicalBindingDown(binds.jump)) gamebind::Send(binds.jump, false);
         jumpSent = false;
-        hurtPrimed = false;
     }
     if (jumpDown && now >= jumpUp) {
         if (!PhysicalBindingDown(binds.jump)) gamebind::Send(binds.jump, false);
         jumpDown = false;
+    }
+
+    // Fire, lava, falls and mobs raise the counter too: only a player in reach counts.
+    if (kbEvent.hit && !jumpDown && !jumpPending && !jumpAwait && AttackerInCone(Num(*s, "fov", 360.f), 6.5f, true, m) &&
+        ChanceAllows(*s)) {
+        bool take = true;
+        if (Check(*s, "hitTrade", false)) {
+            if (now - jumpLastHit > std::chrono::seconds(2)) jumpHitN = 0;
+            const uintptr_t opponent = landed.target && now - landed.at < std::chrono::milliseconds(2500) ? landed.target : 0;
+            if (opponent && opponent != jumpOpponent) {
+                jumpHitN = 0;
+                jumpOpponent = opponent;
+            }
+            jumpLastHit = now;
+            const int phase = ++jumpHitN & 3;
+            take = phase == 2 || phase == 3;
+        }
+        if (take) {
+            int delay = 0;
+            if (!Check(*s, "simple", false)) {
+                int lo = (int)Num(*s, "delay_min", 30.f), hi = (int)Num(*s, "delay_max", 80.f);
+                if (hi < lo) std::swap(lo, hi);
+                delay = jumpRng.range(lo, hi + 1);
+            }
+            jumpWait = std::chrono::milliseconds(delay);
+            jumpAwait = true;
+            // no push by the time the old timing jumped, and a little more: it goes anyway
+            jumpGiveUpAt = now + jumpWait + std::chrono::milliseconds(100);
+        }
+    }
+    if (jumpAwait && (kbEvent.push || now >= jumpGiveUpAt)) {
+        jumpAwait = false;
+        jumpPending = true;
+        jumpFireAt = kbEvent.push ? now + jumpWait : now;
     }
     if (jumpPending && now >= jumpFireAt && !jumpDown) {
         jumpPending = false;
@@ -106,47 +156,6 @@ void Backend::Impl::JumpResetTick(const Modules& m) {
             jumpUp = now + std::chrono::milliseconds(40);
         }
     }
-    uintptr_t hp = 0;
-    int hurt = 0;
-    if (!hurtHook.installed || !engine::Read(proc, hurtHook.slot, hp) || !rd.Plausible(hp) || !engine::Read(proc, hp, hurt) ||
-        hurt < 0 || hurt > 200) {
-        hurtPrimed = false;
-        return;
-    }
-    if (!hurtPrimed) {
-        prevHurt = hurt;
-        hurtPrimed = true;
-        return;
-    }
-    const bool hit = hurt > 0 && hurt > prevHurt;
-    prevHurt = hurt;
-    if (!hit || jumpDown || jumpPending) return;
-
-    const float cone = Num(*s, "fov", 360.f);
-    // Fire, lava, falls and mobs raise the counter too: only a player in reach counts.
-    if (!AttackerInCone(cone, 6.5f, true, m) || !ChanceAllows(*s)) return;
-    if (Check(*s, "hitTrade", false)) {
-        if (now - jumpLastHit > std::chrono::seconds(2)) jumpHitN = 0;
-        const uintptr_t opponent = landed.target && now - landed.at < std::chrono::milliseconds(2500) ? landed.target : 0;
-        if (opponent && opponent != jumpOpponent) {
-            jumpHitN = 0;
-            jumpOpponent = opponent;
-        }
-        jumpLastHit = now;
-        const int phase = ++jumpHitN & 3;
-        if (phase != 2 && phase != 3) return;
-    }
-    if (Check(*s, "simple", false)) {
-        if (!PhysicalBindingDown(binds.jump) && gamebind::Send(binds.jump, true)) {
-            jumpDown = jumpSent = true;
-            jumpUp = now + std::chrono::milliseconds(40);
-        }
-        return;
-    }
-    int lo = (int)Num(*s, "delay_min", 30.f), hi = (int)Num(*s, "delay_max", 80.f);
-    if (hi < lo) std::swap(lo, hi);
-    jumpPending = true;
-    jumpFireAt = now + std::chrono::milliseconds(jumpRng.range(lo, hi + 1));
 }
 
 void Backend::Impl::NoJumpDelayTick(const Modules& m) {
@@ -158,41 +167,32 @@ void Backend::Impl::NoJumpDelayTick(const Modules& m) {
     else if (!want && jumpDelay.on) ClearPatch(jumpDelay);
 }
 
-// Scales the knockback once, on the tick the hurt counter rises. 100% keeps the hit as it is.
+// Scales the knockback once, when its push shows in your velocity (KnockbackTick). 100% keeps the hit as it is.
 void Backend::Impl::VelocityTick(const Modules& m) {
     const ModuleSnapshot* s = Mod(m, "velocity");
-    if (!s || !s->on || !local.valid || !hurtHook.installed) {
-        velPrimed = false;
-        return;
-    }
-    uintptr_t hp = 0;
-    int hurt = 0;
-    if (!engine::Read(proc, hurtHook.slot, hp) || !rd.Plausible(hp) || !engine::Read(proc, hp, hurt) || hurt < 0 || hurt > 200) {
-        velPrimed = false;
-        return;
-    }
-    if (!velPrimed) {
-        velPrevHurt = hurt;
-        velPrimed = true;
-        return;
-    }
-    const bool hit = hurt > 0 && hurt > velPrevHurt;
-    velPrevHurt = hurt;
+    if (!s || !s->on || !local.valid || !kbEvent.push) return;
     const auto now = clock_t_::now();
-    if (!hit || now - velLastApplied < std::chrono::milliseconds(150) || !ChanceAllows(*s)) return;
+    if (now - velLastApplied < std::chrono::milliseconds(150) || !ChanceAllows(*s)) return;
     auto roll = [&](const char* key, float def) {
         float lo = Num(*s, (std::string(key) + "_min").c_str(), def), hi = Num(*s, (std::string(key) + "_max").c_str(), def);
         if (hi < lo) std::swap(lo, hi);
         return (lo + (hi - lo) * (float)velRng.unit()) / 100.f;
     };
     const float kh = roll("horizontal", 100.f), kv = roll("vertical", 100.f);
-    bedrock::Motion mo;
-    if (!rd.ReadMotion(local.actor.ptr, mo)) return;
-    const uintptr_t vel = mo.state + game::kStateVelocity;
-    engine::Write(proc, vel, mo.vel[0] * kh);
-    engine::Write(proc, vel + 8, mo.vel[2] * kh);
-    if (mo.vel[1] > 0.f) engine::Write(proc, vel + 4, mo.vel[1] * kv);
-    velLastApplied = now;
+    // Read, scaled and written back from outside the game: read again right before the write, and when the
+    // game moved it in between, scaled again from what it holds now. An older velocity never lands over a
+    // newer one, which put your run back in place of the push.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        bedrock::Motion mo;
+        if (!rd.ReadMotion(local.actor.ptr, mo)) return;
+        const float out[3] = {mo.vel[0] * kh, mo.vel[1] > 0.f ? mo.vel[1] * kv : mo.vel[1], mo.vel[2] * kh};
+        const uintptr_t vel = mo.state + game::kStateVelocity;
+        float held[3] = {};
+        if (!engine::Read(proc, vel, held, sizeof held)) return;
+        if (std::memcmp(held, mo.vel, sizeof held) != 0) continue;
+        if (engine::Write(proc, vel, out, sizeof out)) velLastApplied = now;
+        return;
+    }
 }
 
 // A factor on the air acceleration the game computes, so sprinting and walking both keep their own.

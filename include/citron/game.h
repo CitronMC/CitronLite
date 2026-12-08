@@ -7,7 +7,8 @@
 
 namespace citron::game {
 
-enum class Build : uint8_t { Unknown, V1_26_52, V1_26_60 };
+enum class Build : uint8_t { Unknown, V1_26_52, V1_26_60, V1_26_70 };
+inline constexpr Build kBuilds[] = {Build::V1_26_52, Build::V1_26_60, Build::V1_26_70};
 
 enum class Site : uint8_t {
     GameCore,     // mov [rip+disp], r15: stores the game core global
@@ -65,6 +66,10 @@ struct Layout {
     // The call at Site::TurnCall: where in the site, and the function it goes to.
     int turnCallAt;
     uint32_t turnDelta;
+
+    uintptr_t globalCore;           // the game core global -> the object the walk to ClientInstance starts from
+    int reachWallJbe;               // where in Site::ReachWall the wall test's jbe is
+    uintptr_t itemName;             // Item -> std::string, "minecraft:snowball"
 };
 
 // The Timer: ticks a second, ticks this frame, the fraction of a tick drawn this frame.
@@ -82,7 +87,6 @@ constexpr uintptr_t kHitStart = 0x00, kHitType = 0x18, kHitPosition = 0x2C;
 constexpr uintptr_t kSuppliesSelected = 0x10, kSuppliesInventory = 0xB8;
 constexpr size_t kItemStackSize = 0x98, kInventorySlots = 36;
 constexpr uintptr_t kStackItem = 0x08, kStackAux = 0x20, kStackCount = 0x22;
-constexpr uintptr_t kItemName = 0x128;
 
 // entt component type hashes (FNV-1a of the component's name).
 constexpr uint32_t kActorOwnerComponent = 0x85B93800u;

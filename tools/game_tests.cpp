@@ -68,6 +68,8 @@ int main() {
     Require(BuildFromVersion("1.26.60.5") == Build::V1_26_60, "1.26.60.5");
     Require(BuildFromVersion("1.26.6005.0") == Build::V1_26_60, "the Store's 1.26.6005.0");
     Require(BuildFromVersion("1.26.52.7") == Build::V1_26_52, "a hotfix of 1.26.52 is still tried as 1.26.52");
+    Require(BuildFromVersion("1.26.7003.0") == Build::V1_26_70, "the Store's 1.26.7003.0");
+    Require(BuildFromVersion("1.26.65.1") == Build::Unknown, "1.26.65 is not supported");
     Require(BuildFromVersion("1.26.51.1") == Build::Unknown, "1.26.51 is not supported");
     Require(BuildFromVersion("1.21.130.4") == Build::Unknown, "1.21.130 is not supported");
     Require(BuildFromVersion("1.26.52") == Build::Unknown, "three parts are not a version");
@@ -79,7 +81,7 @@ int main() {
             "build names");
 
     // every site of both builds
-    for (Build b : {Build::V1_26_52, Build::V1_26_60}) {
+    for (Build b : kBuilds) {
         const std::string tag = BuildName(b);
         for (size_t i = 0; i < (size_t)Site::Count; ++i) {
             const SiteDef& d = SiteFor(b, (Site)i);
@@ -98,7 +100,7 @@ int main() {
         for (Site s : {Site::GameCore, Site::Camera})
             Require(SiteFor(b, s).required, tag + " " + kNames[(size_t)s] + " is required");
         Wild(b, Site::JumpDelay, {5, 6});
-        Wild(b, Site::UseDelay, {20, 21});
+        if (SiteFor(b, Site::UseDelay).pattern) Wild(b, Site::UseDelay, {20, 21});
         Wild(b, Site::OwnNametag, {0, 1});
         Wild(b, Site::FovLimit, {4, 5, 6, 7, 12, 13, 14, 15});
         Require(Parse(SiteFor(b, Site::TurnCall).pattern)[(size_t)LayoutFor(b).turnCallAt] == 0xE8, tag + ": the turn's call is where the layout says");
@@ -106,7 +108,11 @@ int main() {
     }
     Wild(Build::V1_26_52, Site::Reach, {0, 1, 4, 6, 7, 8, 9});
     Wild(Build::V1_26_60, Site::Reach, {8, 9, 10, 11, 18, 19, 20, 21});
-    Wild(Build::V1_26_60, Site::ReachWall, {0xB, 0xC});
+    for (Build b : {Build::V1_26_60, Build::V1_26_70}) {
+        const int jbe = LayoutFor(b).reachWallJbe;
+        Wild(b, Site::ReachWall, {jbe, jbe + 1});
+    }
+    Wild(Build::V1_26_70, Site::Reach, {8, 9, 10, 11, 18, 19, 20, 21});
     Require(!SiteFor(Build::V1_26_52, Site::ReachWall).pattern, "1.26.52 has no separate wall test");
     Require(SiteFor(Build::V1_26_52, Site::Camera).rva != SiteFor(Build::V1_26_60, Site::Camera).rva,
             "the two builds share an address");
@@ -115,9 +121,10 @@ int main() {
     // the layouts
     const Layout& a = LayoutFor(Build::V1_26_52);
     const Layout& b = LayoutFor(Build::V1_26_60);
+    const Layout& c = LayoutFor(Build::V1_26_70);
     Require(a.ownNametagSkip[0] == 0x74 && a.ownNametagSkip[1] == 0xDA, "1.26.52's own nametag je");
     Require(b.ownNametagSkip[0] == 0x74 && b.ownNametagSkip[1] == 0xDB, "1.26.60's own nametag je");
-    for (const Layout* l : {&a, &b}) {
+    for (const Layout* l : {&a, &b, &c}) {
         const uintptr_t fields[] = {l->coreMinecraftGame, l->gameClientMap, l->clientMinecraftGame, l->clientMinecraft,
                                     l->minecraftTimer, l->clientLocalPlayer, l->clientOptions, l->actorRegistry, l->actorEntity,
                                     l->actorTypeId, l->actorStateVector, l->actorAabb, l->actorRotation,

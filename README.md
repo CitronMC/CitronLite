@@ -26,7 +26,7 @@
 2. Start it, then start Minecraft (either order works). Nothing is installed and you don't need an account.
 3. Join a world or a server, switch on what you want and give it a key.
 
-Citron Lite supports **Minecraft 1.26.52 and 1.26.60** from the Microsoft Store or the Xbox app, on Windows 10 and 11 (64-bit). If you play another version, the window says so and leaves the game alone.
+Citron Lite supports **Minecraft 1.26.52, 1.26.60 and 1.26.70** from the Microsoft Store or the Xbox app, on Windows 10 and 11 (64-bit). If you play another version, the window says so and leaves the game alone.
 
 ## What's in it
 

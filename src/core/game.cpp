@@ -85,6 +85,41 @@ constexpr SiteTable k60{{
      "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 38 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 B0 00 00 00 FE FF FF FF 4C 8B 3D"},
 }};
 
+// 1.26.70.03 moved most of the platform code; the use delay is no longer the one copy it was and is left
+// out until the one that follows an attack is proven.
+constexpr SiteTable k70{{
+    {"GameCore", true, 0x8B1E92, "4C 89 3D ?? ?? ?? ?? 4D 85 FF"},
+    {"Camera", true, 0xF1B5874, "F3 41 0F 58 40 04 F3 0F"},
+    {"HurtTime", false, 0x5D376A0, "8B 28 48 89 ?? 48 83 C1"},
+    {"Looking", false, 0xE62CA4, "8B 40 18 83 C0 FC 44 0F 28 C6 83 F8 FD"},
+    {"Reach", false, 0xE62C7A,
+     "84 C0 75 0A F3 0F 10 3D ?? ?? ?? ?? EB 08 F3 0F 10 3D ?? ?? ?? ?? 48 8B 03 48 8B 80 ?? ?? ?? ?? "
+     "48 89 D9"},
+    {"ReachWall", false, 0xE62D41, "44 0F 2E C7 ?? ?? 40 B7 01 44 0F 28 C7 EB 02 31 FF"},
+    {"SelectSlot", false, 0x355A5F0,
+     "55 41 57 41 56 41 54 56 57 53 48 81 EC 80 02 00 00 48 8D AC 24 80 00 00 00 48 C7 85 F8 01 00 00 FE FF FF FF "
+     "45 84 C0 75 5E 83 FA 08 77 59"},
+    {"AirAccel", false, 0x51A5A5B, "81 F3 41 0F 11 40 0C"},
+    {"JumpDelay", false, 0xC318343, "?? 83 7E 10 00 ?? ?? ?? ?? ?? ?? 48 8B 4C 24 ?? 48 89 F2 4C 8B 44 24 ??"},
+    {"HitboxWidth", false, 0x33865EB, "F3 0F 10 40 18 48 83 C4 20 5E C3 CC CC CC CC CC CC CC CC CC CC"},
+    {"UseDelay", false, 0, nullptr},
+    {"OwnNametag", false, 0x5D2E0A4,
+     "?? ?? 48 8B 03 48 8B 80 ?? ?? ?? ?? 48 89 D9 FF 15 ?? ?? ?? ?? 90 84 C0 75 ?? 48 8B 4B"},
+    {"Perspective", false, 0x2A68420,
+     "48 83 EC 38 48 8B 05 ?? ?? ?? ?? 48 31 E0 48 89 44 24 ?? 48 8B 01 48 8B 40 08 48 8D 54 24 ?? "
+     "41 B8 03 00 00 00"},
+    {"FovLimit", false, 0x5C94419, "F3 0F 5F 05 ?? ?? ?? ?? F3 0F 10 0D ?? ?? ?? ?? 0F 28 F1 F3 0F C2 F7 01"},
+    {"TurnCall", false, 0x35ABF08, "45 0F 14 C0 44 0F 59 C7 44 0F 13 44 24 20 48 8D 54 24 20 48 89 F1 E8 ?? ?? ?? ?? 48 8B 44 24 28"},
+    {"MouseInput", false, 0x8BED40,
+     "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC D8 02 00 00 48 8D AC 24 80 00 00 00 44 0F 29 AD 40 02 00 00 44 0F 29 A5 30 02 00 00 44 0F 29 9D 20 02 00 00 44 0F 29 95 10 02 00 00 44 0F 29 8D 00 02 00 00 44 0F 29 85 F0 01 00 00 0F 29 BD E0 01 00 00 0F 29 B5 D0 01 00 00 48 C7 85 C8 01 00 00 FE FF FF FF 48 89 CE"},
+    {"GrabCursor", false, 0x7970F10,
+     "56 48 83 EC 20 48 89 CE 48 8B 01 48 8B 80 40 04 00 00 FF 15 ?? ?? ?? ?? 84 C0 74 20 48 8B 8E D0 01 00 00 48 8B 01 48 8B 80 38 04 00 00"},
+    {"ReleaseCursor", false, 0x7970F60,
+     "56 48 83 EC 20 48 89 CE 48 8B 01 48 8B 80 40 04 00 00 FF 15 ?? ?? ?? ?? 84 C0 74 20 48 8B 8E D0 01 00 00 48 8B 01 48 8B 80 40 04 00 00"},
+    {"WindowProc", false, 0x8B1E50,
+     "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 38 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 B0 00 00 00 FE FF FF FF 4C 8B 3D"},
+}};
+
 constexpr SiteTable kNone{};
 
 constexpr Layout kLayout52{
@@ -93,6 +128,7 @@ constexpr Layout kLayout52{
     0x10, 0x18, 0x1E8, 0x218, 0x220, 0x228, 0xBC0,
     0x5B8,
     20, 0x4761890,
+    0x8, 0, 0x128,
 };
 
 constexpr Layout kLayout60{
@@ -101,6 +137,16 @@ constexpr Layout kLayout60{
     0x10, 0x18, 0x210, 0x240, 0x248, 0x250, 0xBE8,
     0x5E0,
     22, 0x6DA4BD0,
+    0x8, 0xB, 0x128,
+};
+
+constexpr Layout kLayout70{
+    {0x74, 0xDA},
+    0x48, 0x9F8, 0x1D0, 0x1E0, 0x100, 0x278, 0xEB0,
+    0x10, 0x18, 0x210, 0x248, 0x250, 0x258, 0xC00,
+    0x5F8,
+    22, 0x35ABF60,
+    0x10, 4, 0x130,
 };
 
 constexpr Layout kNoLayout{};
@@ -166,6 +212,7 @@ Build BuildFromVersion(std::string_view version) {
     if (v[0] != 1 || v[1] != 26) return Build::Unknown;
     if (v[2] == 52) return Build::V1_26_52;
     if (v[2] == 60) return Build::V1_26_60;
+    if (v[2] == 70) return Build::V1_26_70;
     return Build::Unknown;
 }
 
@@ -173,6 +220,7 @@ const char* BuildName(Build build) {
     switch (build) {
     case Build::V1_26_52: return "1.26.52";
     case Build::V1_26_60: return "1.26.60";
+    case Build::V1_26_70: return "1.26.70";
     default: return "unknown";
     }
 }
@@ -183,6 +231,7 @@ const SiteDef& SiteFor(Build build, Site site) {
     switch (build) {
     case Build::V1_26_52: return k52[i];
     case Build::V1_26_60: return k60[i];
+    case Build::V1_26_70: return k70[i];
     default: return kNone[i];
     }
 }
@@ -191,6 +240,7 @@ const Layout& LayoutFor(Build build) {
     switch (build) {
     case Build::V1_26_52: return kLayout52;
     case Build::V1_26_60: return kLayout60;
+    case Build::V1_26_70: return kLayout70;
     default: return kNoLayout;
     }
 }

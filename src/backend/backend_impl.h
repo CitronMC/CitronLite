@@ -5,6 +5,7 @@
 #include "citron/fastfall_core.h"
 #include "citron/game.h"
 #include "citron/game_bindings.h"
+#include "citron/knockback.h"
 #include "citron/log.h"
 #include "citron/model.h"
 #include "citron/platform.h"
@@ -222,17 +223,19 @@ struct Backend::Impl {
     uint32_t tapSeenHit = 0;
     Xrng tapRng;
 
+    // a hit and its push, for Jump Reset and Velocity
+    knockback::Watch kbWatch;
+    knockback::Event kbEvent;
+
     // Jump Reset
-    int prevHurt = 0;
-    bool hurtPrimed = false, jumpDown = false, jumpPending = false, jumpSent = false, jumpContext = false;
-    clock_t_::time_point jumpUp{}, jumpFireAt{}, jumpLastHit{};
+    bool jumpDown = false, jumpPending = false, jumpSent = false, jumpContext = false, jumpAwait = false;
+    clock_t_::time_point jumpUp{}, jumpFireAt{}, jumpLastHit{}, jumpGiveUpAt{};
+    std::chrono::milliseconds jumpWait{0};
     int jumpHitN = 0;
     uintptr_t jumpOpponent = 0;
     Xrng jumpRng;
 
     // Velocity
-    int velPrevHurt = 0;
-    bool velPrimed = false;
     clock_t_::time_point velLastApplied{};
     float velKeepH = 1.f, velKeepV = 1.f;
     Xrng velRng;
@@ -374,6 +377,7 @@ struct Backend::Impl {
     void STapTick(const Modules& m);
     void FinishTap();
     void SnapTapTick(const Modules& m);
+    void KnockbackTick(const Modules& m);
     void JumpResetTick(const Modules& m);
     void CancelJumpReset();
     void NoJumpDelayTick(const Modules& m);

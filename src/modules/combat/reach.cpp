@@ -85,7 +85,7 @@ void Backend::Impl::ReachRestore() {
             engine::WriteProtected(proc, at + 8, reachOriginal + 8, 4);
             engine::WriteProtected(proc, at + 18, reachOriginal + 18, 4);
         }
-        if (const uintptr_t wall = SiteAt(game::Site::ReachWall)) engine::WriteProtected(proc, wall + 0xB, kJbe60, 2);
+        if (const uintptr_t wall = SiteAt(game::Site::ReachWall)) engine::WriteProtected(proc, wall + game::LayoutFor(build).reachWallJbe, kJbe60, 2);
     }
     // The page stays: a thread may still be inside an instruction that read the old operand.
     reachInstalled = false;
@@ -124,7 +124,7 @@ void Backend::Impl::ReachTick(const Modules& m) {
             } else {
                 engine::Write(proc, reachFloats, 3.f);
                 if (const uintptr_t wall = SiteAt(game::Site::ReachWall))
-                    engine::WriteProtected(proc, wall + 0xB, kJbe60, 2);
+                    engine::WriteProtected(proc, wall + game::LayoutFor(build).reachWallJbe, kJbe60, 2);
             }
             reachState = 0;
         }
@@ -140,7 +140,7 @@ void Backend::Impl::ReachTick(const Modules& m) {
             engine::WriteProtected(proc, at, kNops, 2);
             engine::WriteProtected(proc, at + 4, &op, 1);
         } else if (const uintptr_t wall = SiteAt(game::Site::ReachWall)) {
-            engine::WriteProtected(proc, wall + 0xB, want == 2 ? kNops : kJbe60, 2);
+            engine::WriteProtected(proc, wall + game::LayoutFor(build).reachWallJbe, want == 2 ? kNops : kJbe60, 2);
         }
         reachState = want;
     }

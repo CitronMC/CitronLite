@@ -204,16 +204,18 @@ bool Backend::Impl::Attach() {
 }
 
 // The build the version names is tried first. When all its sites sit where that build has them,
-// that is the game. Otherwise both are tried and the one with the most sites at home wins, then the
-// most found anywhere: the required sites read the same on both, so finding them proves nothing.
+// that is the game. Otherwise every known build is tried and the one with the most sites at home wins,
+// then the most found anywhere: the required sites read alike on several, so finding them proves nothing.
 // An unknown hotfix of a known build lands here too.
 bool Backend::Impl::ScanSites() {
     site.fill(0);
     const uintptr_t base = (uintptr_t)proc.base;
     std::vector<uint8_t> image;
     bool imageRead = false;
-    const game::Build order[2] = {build == game::Build::V1_26_52 ? game::Build::V1_26_52 : game::Build::V1_26_60,
-                                  build == game::Build::V1_26_52 ? game::Build::V1_26_60 : game::Build::V1_26_52};
+    std::vector<game::Build> order;
+    if (build != game::Build::Unknown) order.push_back(build);
+    for (const game::Build b : game::kBuilds)
+        if (b != build) order.push_back(b);
     std::array<uintptr_t, (size_t)Site::Count> best{};
     game::Build bestBuild = game::Build::Unknown;
     int bestHome = -1, bestTotal = -1;
@@ -361,6 +363,8 @@ void Backend::Impl::ForgetGame() {
     SetSnapTap(0);
     SetWheelOwned(false, 0);
     rd.Detach();
+    kbWatch.Reset();
+    kbEvent = knockback::Event{};
     camHook = hurtHook = lookHook = perspHook = hitboxHook = airHook = slotHook = cursorHook = windowHook = engine::CaveHook{};
     jumpDelay = useDelay = ownNametag = fovLimit = turnSkip = mouseSkip = CodePatch{};
     guiHeld = guiClosing = guiLetGo = false;
@@ -518,6 +522,7 @@ void Backend::Impl::Worker() {
         NoUseDelayTick(m);
         STapTick(m);
         SnapTapTick(m);
+        KnockbackTick(m);
         JumpResetTick(m);
         NoJumpDelayTick(m);
         VelocityTick(m);

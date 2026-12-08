@@ -2,6 +2,6 @@
 #pragma once
 
 namespace citron {
-inline constexpr int kVersion = 200;
-inline constexpr const char* kVersionName = "2.0.0";
+inline constexpr int kVersion = 201;
+inline constexpr const char* kVersionName = "2.0.1";
 }
