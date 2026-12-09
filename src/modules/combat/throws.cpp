@@ -21,6 +21,14 @@ bool Wanted(const std::string& module, const bedrock::Item& it, bool eggs) {
 
 constexpr const char* kThrowers[] = {"keybindpearl", "keybindsnowball", "keybindpot"};
 
+// The game refuses an item use for 200 ms after a hit, and while the button stays down it uses the item
+// again 200 ms after the last use. So the use is held until the item has left the slot, and never as
+// long as 200 ms: a hit just before the key still lets the throw through, and nothing goes twice.
+constexpr auto kUseAtLeast = std::chrono::milliseconds(5);
+constexpr auto kUseAtMost = std::chrono::milliseconds(190);
+
+int Ms(clock_t_::duration d) { return (int)std::chrono::duration_cast<std::chrono::milliseconds>(d).count(); }
+
 }  // namespace
 
 void Backend::Impl::FinishThrow(bool goBack) {
@@ -39,6 +47,9 @@ void Backend::Impl::ThrowTick(const Modules& m) {
     if (throwing.stage) {
         const ModuleSnapshot* s = Mod(m, throwing.module.c_str());
         if (!s || !s->on || !InGame() || now >= throwing.abortAt) {
+            if (throwing.stage == 2 && now >= throwing.abortAt)
+                Log("[throw] %s: slot %d never came into your hand (its game key is %d)", throwing.module.c_str(),
+                    throwing.slot + 1, binds.hotbar[throwing.slot]);
             FinishThrow(InGame());
             return;
         }
@@ -58,15 +69,30 @@ void Backend::Impl::ThrowTick(const Modules& m) {
             return;
         case 3:
             if (gamebind::Send(binds.use, true)) throwing.useDown = true;
+            throwing.useFrom = now;
+            // with the slot unread there is nothing to watch, and the use is a plain click
+            throwing.useUntil = rd.HotbarItem(local.actor.ptr, throwing.slot, throwing.before) && !throwing.before.name.empty()
+                              ? now + kUseAtMost : now + std::chrono::milliseconds(35);
             throwing.stage = 4;
-            throwing.step = now + std::chrono::milliseconds(35);
+            throwing.step = now + kUseAtLeast;
             return;
-        case 4:
+        case 4: {   // held until the item has gone from the slot
+            bedrock::Item it;
+            const bool gone = !throwing.before.name.empty() && rd.HotbarItem(local.actor.ptr, throwing.slot, it) &&
+                              (it.count < throwing.before.count || it.name != throwing.before.name);
+            if (!gone && now < throwing.useUntil) return;
             gamebind::Send(binds.use, false);
             throwing.useDown = false;
+            if (gone)
+                Log("[throw] %s: slot %d thrown %d ms after the key, %d ms after the use", throwing.module.c_str(),
+                    throwing.slot + 1, Ms(now - throwing.started), Ms(now - throwing.useFrom));
+            else
+                Log("[throw] %s: slot %d not seen thrown within %d ms", throwing.module.c_str(), throwing.slot + 1,
+                    Ms(kUseAtMost));
             throwing.stage = 5;
-            throwing.step = now + std::chrono::milliseconds(55);
+            throwing.step = now + std::chrono::milliseconds(gone ? 25 : 55);
             return;
+        }
         default:
             FinishThrow(true);
             return;
@@ -96,6 +122,7 @@ void Backend::Impl::ThrowTick(const Modules& m) {
         throwing.back = current;
         throwing.stage = found == current ? 3 : 1;
         throwing.step = now;
+        throwing.started = now;
         throwing.abortAt = now + std::chrono::milliseconds(800);
         return;
     }

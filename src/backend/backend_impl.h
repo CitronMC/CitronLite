@@ -251,8 +251,9 @@ struct Backend::Impl {
         int stage = 0;                // 0 idle
         int slot = -1, back = -1;
         bool useDown = false;
-        clock_t_::time_point step{}, abortAt{};
+        clock_t_::time_point step{}, abortAt{}, started{}, useFrom{}, useUntil{};
         std::string module;
+        bedrock::Item before;         // what the slot held when the use went down
     } throwing;
     std::map<std::string, uint32_t> throwEdges;
 
