@@ -18,11 +18,20 @@ float WrapPi(float a) {
 }
 
 // What an actor is, from its type id: the name without the namespace or what follows it. A player's
-// id grows the skin's geometry once one is applied ("minecraft:player.0.persona-..."), so the id
+// id carries more after a dot ("minecraft:player.0.persona-...", on 1.26.70 "minecraft:player.0.<uuid>"), so the id
 // itself is never compared whole.
 std::string Kind(const std::string& type) {
     const std::string id = type.rfind("minecraft:", 0) == 0 ? type.substr(10) : type;
     return id.substr(0, id.find('.'));
+}
+
+// Whether a kind reads like one: not empty, and only what an identifier is made of (a type id caught
+// while the game writes it can come back as anything).
+bool IsKind(const std::string& kind) {
+    if (kind.empty() || kind.size() > 64) return false;
+    for (const char c : kind)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == ':' || c == '-')) return false;
+    return true;
 }
 
 // Things with a box that are not something to fight.
@@ -147,13 +156,17 @@ void Backend::Impl::RefreshEntities() {
         std::map<uintptr_t, int> votes;
         for (auto& kv : ents) {
             Ent& e = kv.second;
+            // A new actor is in the registry before its type id is written: on 1.26.70 a player's reads
+            // empty for 30 to 130 ms. Only a type that reads as one counts, so it is read again next pass.
             if (!e.typed) {
                 std::string type;
                 if (rd.TypeId(e.actor, type)) {
                     const std::string kind = Kind(type);
-                    e.player = kind == "player";
-                    e.lifeless = Lifeless(kind);
-                    e.typed = true;
+                    if (IsKind(kind)) {
+                        e.player = kind == "player";
+                        e.lifeless = Lifeless(kind);
+                        e.typed = true;
+                    }
                 }
             }
             e.self = e.actor == local.actor.ptr;
