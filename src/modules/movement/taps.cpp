@@ -140,13 +140,14 @@ void Backend::Impl::JumpResetTick(const Modules& m) {
             }
             jumpWait = std::chrono::milliseconds(delay);
             jumpAwait = true;
-            // no push by the time the old timing jumped, and a little more: it goes anyway
+            // no push by the time the old timing jumped, and a little more: it goes only if your velocity moved anyway
+            // (a push the way you look, from a hit behind you); fire or poison next to a player moves nothing, no jump
             jumpGiveUpAt = now + jumpWait + std::chrono::milliseconds(100);
         }
     }
     if (jumpAwait && (kbEvent.push || now >= jumpGiveUpAt)) {
         jumpAwait = false;
-        jumpPending = true;
+        jumpPending = kbEvent.push || kbWatch.MovedSinceHit();
         jumpFireAt = kbEvent.push ? now + jumpWait : now;
     }
     if (jumpPending && now >= jumpFireAt && !jumpDown) {

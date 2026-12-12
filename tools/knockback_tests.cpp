@@ -84,6 +84,7 @@ int main() {
         r.Steps(1, 10, kRun);
         Event e = r.Steps(80, 9, kRun);
         Check(!e.push && !r.w.Waiting(), "no push within the wait: given up");
+        Check(!r.w.MovedSinceHit(), "fire or a fall: nothing moved sideways (Jump Reset stays put)");
         e = r.Steps(1, 9, kPushed);
         Check(!e.push, "a change long after the hit is not its push");
     }
@@ -114,6 +115,7 @@ int main() {
         const float shoved[3] = {0.f, 0.36f, 0.7f};
         const Event e = r.Steps(1, 10, shoved);
         Check(e.hit && !e.push, "pushed the way you look: left alone (a jump looks the same)");
+        Check(r.w.MovedSinceHit(), "pushed the way you look: still seen as moved (Jump Reset's give-up jumps)");
     }
     {   // no look known: any big change counts
         Run r;

@@ -41,10 +41,13 @@ public:
         prev_ = hurt;
         if (e.hit) {
             waiting_ = true;
+            moved_ = false;
             hitAt_ = t;
             Before(t, before_);
         }
         if (waiting_) {
+            const float dx = v[0] - before_[0], dz = v[2] - before_[2];
+            if (dx * dx + dz * dz >= kMinPush * kMinPush) moved_ = true;
             if (IsPush(before_, v, fx, fz)) {
                 e.push = true;
                 waiting_ = false;
@@ -56,6 +59,9 @@ public:
     }
 
     bool Waiting() const { return waiting_; }
+    // Whether your velocity changed by a push's size in any direction since the last hit (a hit from behind pushes
+    // you the way you look, which IsPush leaves out). Fire, poison, drowning and a fall change nothing sideways.
+    bool MovedSinceHit() const { return moved_; }
 
 private:
     struct Sample {
@@ -84,7 +90,7 @@ private:
 
     Sample ring_[kKeep];
     int n_ = 0, at_ = 0;
-    bool primed_ = false, waiting_ = false;
+    bool primed_ = false, waiting_ = false, moved_ = false;
     int prev_ = 0;
     double hitAt_ = 0;
     float before_[3] = {};
