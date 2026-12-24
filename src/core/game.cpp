@@ -120,6 +120,34 @@ constexpr SiteTable k70{{
      "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 38 01 00 00 48 8D AC 24 80 00 00 00 48 C7 85 B0 00 00 00 FE FF FF FF 4C 8B 3D"},
 }};
 
+constexpr SiteTable Moved(SiteTable table, const std::array<uint32_t, kSites>& to) {
+    for (size_t i = 0; i < kSites; ++i) table[i].rva = to[i];
+    return table;
+}
+
+// 1.26.71.01 is 1.26.70 with its code moved: every site reads the same at a new address. In Site order.
+constexpr SiteTable k71 = Moved(k70, {
+    0x8D6DD2,   // GameCore
+    0xF1DB924,  // Camera
+    0x5D5CB50,  // HurtTime
+    0xE87C14,   // Looking
+    0xE87BEA,   // Reach
+    0xE87CB1,   // ReachWall
+    0x357FAB0,  // SelectSlot
+    0x51CAF0B,  // AirAccel
+    0xC33E5A3,  // JumpDelay
+    0x33ABAAB,  // HitboxWidth
+    0,          // UseDelay
+    0x5D53554,  // OwnNametag
+    0x2A8D450,  // Perspective
+    0x5CB98C9,  // FovLimit
+    0x35D13C8,  // TurnCall
+    0x8E3C80,   // MouseInput
+    0x7996940,  // GrabCursor
+    0x7996990,  // ReleaseCursor
+    0x8D6D90,   // WindowProc
+});
+
 constexpr SiteTable kNone{};
 
 constexpr Layout kLayout52{
@@ -148,6 +176,13 @@ constexpr Layout kLayout70{
     22, 0x35ABF60,
     0x10, 4, 0x130,
 };
+
+constexpr Layout Turning(Layout layout, uint32_t turnDelta) {
+    layout.turnDelta = turnDelta;
+    return layout;
+}
+
+constexpr Layout kLayout71 = Turning(kLayout70, 0x35D1420);
 
 constexpr Layout kNoLayout{};
 
@@ -213,6 +248,7 @@ Build BuildFromVersion(std::string_view version) {
     if (v[2] == 52) return Build::V1_26_52;
     if (v[2] == 60) return Build::V1_26_60;
     if (v[2] == 70) return Build::V1_26_70;
+    if (v[2] == 71) return Build::V1_26_71;
     return Build::Unknown;
 }
 
@@ -221,6 +257,7 @@ const char* BuildName(Build build) {
     case Build::V1_26_52: return "1.26.52";
     case Build::V1_26_60: return "1.26.60";
     case Build::V1_26_70: return "1.26.70";
+    case Build::V1_26_71: return "1.26.71";
     default: return "unknown";
     }
 }
@@ -232,6 +269,7 @@ const SiteDef& SiteFor(Build build, Site site) {
     case Build::V1_26_52: return k52[i];
     case Build::V1_26_60: return k60[i];
     case Build::V1_26_70: return k70[i];
+    case Build::V1_26_71: return k71[i];
     default: return kNone[i];
     }
 }
@@ -241,6 +279,7 @@ const Layout& LayoutFor(Build build) {
     case Build::V1_26_52: return kLayout52;
     case Build::V1_26_60: return kLayout60;
     case Build::V1_26_70: return kLayout70;
+    case Build::V1_26_71: return kLayout71;
     default: return kNoLayout;
     }
 }

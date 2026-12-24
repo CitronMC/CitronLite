@@ -69,6 +69,9 @@ int main() {
     Require(BuildFromVersion("1.26.6005.0") == Build::V1_26_60, "the Store's 1.26.6005.0");
     Require(BuildFromVersion("1.26.52.7") == Build::V1_26_52, "a hotfix of 1.26.52 is still tried as 1.26.52");
     Require(BuildFromVersion("1.26.7003.0") == Build::V1_26_70, "the Store's 1.26.7003.0");
+    Require(BuildFromVersion("1.26.71.1") == Build::V1_26_71, "1.26.71.1");
+    Require(BuildFromVersion("1.26.7101.0") == Build::V1_26_71, "the Store's 1.26.7101.0");
+    Require(BuildFromVersion("1.26.72.1") == Build::Unknown, "1.26.72 is not known");
     Require(BuildFromVersion("1.26.65.1") == Build::Unknown, "1.26.65 is not supported");
     Require(BuildFromVersion("1.26.51.1") == Build::Unknown, "1.26.51 is not supported");
     Require(BuildFromVersion("1.21.130.4") == Build::Unknown, "1.21.130 is not supported");
@@ -108,11 +111,18 @@ int main() {
     }
     Wild(Build::V1_26_52, Site::Reach, {0, 1, 4, 6, 7, 8, 9});
     Wild(Build::V1_26_60, Site::Reach, {8, 9, 10, 11, 18, 19, 20, 21});
-    for (Build b : {Build::V1_26_60, Build::V1_26_70}) {
+    for (Build b : {Build::V1_26_60, Build::V1_26_70, Build::V1_26_71}) {
         const int jbe = LayoutFor(b).reachWallJbe;
         Wild(b, Site::ReachWall, {jbe, jbe + 1});
     }
     Wild(Build::V1_26_70, Site::Reach, {8, 9, 10, 11, 18, 19, 20, 21});
+    // 1.26.71 is 1.26.70 moved: the same patterns, and no address left behind
+    for (size_t i = 0; i < (size_t)Site::Count; ++i) {
+        const SiteDef& was = SiteFor(Build::V1_26_70, (Site)i);
+        const SiteDef& now = SiteFor(Build::V1_26_71, (Site)i);
+        Require(was.pattern == now.pattern && was.required == now.required, std::string("1.26.71 ") + kNames[i] + ": not 1.26.70's");
+        if (was.pattern) Require(was.rva != now.rva, std::string("1.26.71 ") + kNames[i] + ": still at 1.26.70's address");
+    }
     Require(!SiteFor(Build::V1_26_52, Site::ReachWall).pattern, "1.26.52 has no separate wall test");
     Require(SiteFor(Build::V1_26_52, Site::Camera).rva != SiteFor(Build::V1_26_60, Site::Camera).rva,
             "the two builds share an address");
@@ -122,9 +132,10 @@ int main() {
     const Layout& a = LayoutFor(Build::V1_26_52);
     const Layout& b = LayoutFor(Build::V1_26_60);
     const Layout& c = LayoutFor(Build::V1_26_70);
+    const Layout& d = LayoutFor(Build::V1_26_71);
     Require(a.ownNametagSkip[0] == 0x74 && a.ownNametagSkip[1] == 0xDA, "1.26.52's own nametag je");
     Require(b.ownNametagSkip[0] == 0x74 && b.ownNametagSkip[1] == 0xDB, "1.26.60's own nametag je");
-    for (const Layout* l : {&a, &b, &c}) {
+    for (const Layout* l : {&a, &b, &c, &d}) {
         const uintptr_t fields[] = {l->coreMinecraftGame, l->gameClientMap, l->clientMinecraftGame, l->clientMinecraft,
                                     l->minecraftTimer, l->clientLocalPlayer, l->clientOptions, l->actorRegistry, l->actorEntity,
                                     l->actorTypeId, l->actorStateVector, l->actorAabb, l->actorRotation,
@@ -132,6 +143,7 @@ int main() {
         for (uintptr_t f : fields) Require(f != 0 && f < 0x2000 && (f & 7) == 0, "a layout offset looks wrong");
     }
     Require(a.actorStateVector != b.actorStateVector, "the two layouts are the same");
+    Require(d.actorStateVector == c.actorStateVector && d.turnDelta != c.turnDelta, "1.26.71 is 1.26.70's layout with its own turn function");
     Require(LayoutFor(Build::Unknown).actorStateVector == 0, "an unknown build has a layout");
 
     if (g_failed) {

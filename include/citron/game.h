@@ -7,8 +7,8 @@
 
 namespace citron::game {
 
-enum class Build : uint8_t { Unknown, V1_26_52, V1_26_60, V1_26_70 };
-inline constexpr Build kBuilds[] = {Build::V1_26_52, Build::V1_26_60, Build::V1_26_70};
+enum class Build : uint8_t { Unknown, V1_26_52, V1_26_60, V1_26_70, V1_26_71 };
+inline constexpr Build kBuilds[] = {Build::V1_26_52, Build::V1_26_60, Build::V1_26_70, Build::V1_26_71};
 
 enum class Site : uint8_t {
     GameCore,     // mov [rip+disp], r15: stores the game core global

@@ -235,10 +235,13 @@ bool Backend::Impl::ScanSites() {
                     if (pat[k] >= 0 && (uint8_t)pat[k] != bytes[k]) return false;
                 return true;
             };
+            // What an earlier run left at the hook goes back first: the hook can sit past the pattern's end
+            // (Perspective), where comparing the bytes would not show it.
+            const int hook = HookOffset((Site)i);
             if (def.rva) {
                 const uintptr_t at = base + def.rva;
-                const int hook = HookOffset((Site)i);
-                if (verify(at) || (hook >= 0 && engine::HealStaleCave(proc, at + hook) > 0 && verify(at))) {
+                if (hook >= 0) engine::HealStaleCave(proc, at + hook);
+                if (verify(at)) {
                     found[i] = at;
                     ++home;
                     ++total;
@@ -253,6 +256,7 @@ bool Backend::Impl::ScanSites() {
                 const auto hits = sigscan::FindExecutableMatches(image.data(), image.size(), base, pat, 2);
                 if (hits.exact(1)) {
                     found[i] = hits.addresses.front();
+                    if (hook >= 0) engine::HealStaleCave(proc, found[i] + hook);
                     ++total;
                 }
             }
